@@ -13,6 +13,8 @@
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
@@ -110,6 +112,7 @@ MainWindow::MainWindow(const QString &autoStart)
     });
     connect(emu, &EmuThread::logLine, this,
             [this](const QString &l) { log->appendPlainText(l); });
+    connect(emu, &EmuThread::inputRequested, this, &MainWindow::askInput);
     connect(emu, &EmuThread::moduleExited, this, [this] {
         status->setText(QStringLiteral("模块已退出"));
         audio->stop();
@@ -316,6 +319,24 @@ void MainWindow::askFps()
     QSettings(QStringLiteral("nieche"), QStringLiteral("emu"))
         .setValue(QStringLiteral("fps"), fpsTarget);
     emu->setFps(fpsTarget);
+}
+
+void MainWindow::askInput(int id, const QString &json)
+{
+    const QJsonObject o = QJsonDocument::fromJson(json.toUtf8()).object();
+    const bool secret = o.value(QStringLiteral("password")).toBool();
+    QString title = o.value(QStringLiteral("title")).toString();
+    if (title.isEmpty())
+        title = secret ? QStringLiteral("输入密码") : QStringLiteral("输入文字");
+    bool ok = false;
+    const QString text = QInputDialog::getText(
+        this, title,
+        QStringLiteral("最多 %1 个字").arg(o.value(QStringLiteral("max")).toInt()),
+        secret ? QLineEdit::Password : QLineEdit::Normal,
+        o.value(QStringLiteral("text")).toString(), &ok);
+    kbMask = padMask = 0;
+    applyKeys();
+    emu->replyInput(id, ok, text);
 }
 
 bool MainWindow::eventFilter(QObject *obj, QEvent *ev)

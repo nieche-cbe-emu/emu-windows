@@ -16,6 +16,7 @@ typedef size_t (*fn_step)(void *, uint8_t *, size_t);
 typedef void (*fn_keys)(void *, uint32_t);
 typedef void (*fn_touch)(void *, int32_t, int32_t, int32_t);
 typedef void (*fn_soft)(void *, int32_t);
+typedef int32_t (*fn_input)(void *, const char *);
 typedef size_t (*fn_name)(void *, uint8_t *, size_t);
 typedef size_t (*fn_events)(void *, uint8_t *, size_t);
 }
@@ -32,6 +33,7 @@ fn_step p_step = nullptr;
 fn_keys p_keys = nullptr;
 fn_touch p_touch = nullptr;
 fn_soft p_soft = nullptr;
+fn_input p_input = nullptr;
 fn_name p_name = nullptr;
 fn_events p_events = nullptr;
 QLibrary qlib;
@@ -69,6 +71,7 @@ bool Core::load()
     p_keys = (fn_keys)R("nieche_set_keys");
     p_touch = (fn_touch)R("nieche_set_touch");
     p_soft = (fn_soft)R("nieche_soft_key");
+    p_input = (fn_input)R("nieche_input_reply");
     p_name = (fn_name)R("nieche_name");
     p_events = (fn_events)R("nieche_take_events");
     if (!p_abi || !p_open || !p_step) {
@@ -151,6 +154,14 @@ void Core::softKey(int side)
 {
     if (sess && p_soft)
         p_soft(sess, side);
+}
+
+void Core::inputReply(bool ok, const QString &text)
+{
+    if (!sess || !p_input)
+        return;
+    const QByteArray t = text.toUtf8();
+    p_input(sess, ok ? t.constData() : nullptr);
 }
 
 QSize Core::size() const

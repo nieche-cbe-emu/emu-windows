@@ -27,6 +27,7 @@ public:
 
     void setTouch(int x, int y, int state);
     void softKey(int side);
+    void inputReply(bool ok, const QString &text);
     QSize size() const;
     QString name() const;
     QStringList takeEvents();

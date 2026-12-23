@@ -10,7 +10,11 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 # 模拟核心是 emu-core-rs 的 C ABI（nieche.dll + nieche.h）。
 # NIECHE_DIR 指向那个仓库；默认按同级目录找。
-set(NIECHE_DIR "${CMAKE_SOURCE_DIR}/../rust" CACHE PATH "emu-core-rs 的位置")
+if (EXISTS "${CMAKE_SOURCE_DIR}/../emu-core-rs")
+    set(NIECHE_DIR "${CMAKE_SOURCE_DIR}/../emu-core-rs" CACHE PATH "emu-core-rs 的位置")
+else()
+    set(NIECHE_DIR "${CMAKE_SOURCE_DIR}/../rust" CACHE PATH "emu-core-rs 的位置")
+endif()
 
 # app.rc 给 exe 本身的图标；app.qrc 把同一个文件打进资源，供 QIcon 用。
 qt_add_executable(NiecheEmu WIN32

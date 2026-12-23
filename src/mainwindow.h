@@ -40,6 +40,7 @@ private:
     void stopModule();
     void askFps();
     void applyKeys();
+    void askInput(int id, const QString &json);
 
     EmuThread *emu = nullptr;
     AudioOut *audio = nullptr;

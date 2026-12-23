@@ -46,6 +46,16 @@ void EmuThread::setFps(int v)
     fps = qBound(1, v, 240);
 }
 
+void EmuThread::replyInput(int id, bool ok, const QString &text)
+{
+    QMutexLocker g(&m);
+    if (id != session)
+        return;
+    hasReply = true;
+    replyOk = ok;
+    replyText = text;
+}
+
 void EmuThread::run()
 {
     core.setTracer(&MainWindow::trace);
@@ -69,6 +79,9 @@ void EmuThread::run()
         int curFps;
         unsigned curKeys;
         QVector<std::array<int, 3>> ts;
+        bool reply = false, ok = false;
+        QString text;
+        int id;
         {
             QMutexLocker g(&m);
             toStart = pendingPath;
@@ -78,7 +91,12 @@ void EmuThread::run()
             doQuit = quitting;
             curFps = fps;
             curKeys = keys;
-            ts.swap(touches);
+            if (doStop || !toStart.isEmpty()) {
+                ++session;
+                hasReply = false;
+                touches.clear();
+            }
+            id = session;
         }
         if (doQuit)
             break;
@@ -114,6 +132,16 @@ void EmuThread::run()
         }
         nextAt = now + qMax(1, 1000 / curFps);
 
+        {
+            QMutexLocker g(&m);
+            ts.swap(touches);
+            reply = hasReply;
+            ok = replyOk;
+            text = replyText;
+            hasReply = false;
+        }
+        if (reply)
+            core.inputReply(ok, text);
         core.setKeys(curKeys);
         for (const auto &t : ts) {
 
@@ -137,6 +165,8 @@ void EmuThread::run()
 
             if (e.contains(QStringLiteral("\"kind\":\"exit\"")))
                 bye = true;
+            else if (e.startsWith(QStringLiteral("{\"kind\":\"input\"")))
+                emit inputRequested(id, e);
             else if (e.contains(QStringLiteral("\"kind\":\"log\"")))
                 emit logLine(e);
             else if (e.contains(QStringLiteral("\"kind\":\"audio\"")))

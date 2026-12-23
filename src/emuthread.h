@@ -20,10 +20,12 @@ public:
     void setKeys(unsigned mask);
     void pushTouch(int x, int y, int state);
     void setFps(int fps);
+    void replyInput(int id, bool ok, const QString &text);
 
 signals:
     void frameReady(const QImage &img);
 
+    void inputRequested(int id, const QString &json);
     void audioEvent(const QString &json);
     void statusChanged(const QString &title, int w, int h);
     void fpsMeasured(double fps);
@@ -42,4 +44,8 @@ private:
     unsigned keys = 0;
     QVector<std::array<int, 3>> touches;
     int fps = 30;
+    int session = 0;
+    bool hasReply = false;
+    bool replyOk = false;
+    QString replyText;
 };
