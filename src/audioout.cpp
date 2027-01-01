@@ -68,9 +68,13 @@ AudioOut::~AudioOut() { stop(); }
 
 void AudioOut::setEnabled(bool v)
 {
+    if (on == v)
+        return;
     on = v;
     if (!on)
-        stop();
+        halt();
+    else if (!bgm.isEmpty() && !bgmPaused)
+        play(bgm, true);
 }
 
 void AudioOut::setVolume(int percent)
@@ -91,7 +95,25 @@ void AudioOut::handle(const QString &json)
         return;
     const QString op = o.value(QStringLiteral("op")).toString();
     if (op == QLatin1String("stop")) {
+        bgm.clear();
         silence();
+        return;
+    }
+    if (op == QLatin1String("reset")) {
+        stop();
+        return;
+    }
+    if (op == QLatin1String("pause")) {
+        bgmPaused = true;
+        pause();
+        return;
+    }
+    if (op == QLatin1String("resume")) {
+        bgmPaused = false;
+        if (on && curPath.isEmpty() && !bgm.isEmpty())
+            play(bgm, true);
+        else
+            resume();
         return;
     }
     if (op != QLatin1String("play"))
@@ -102,11 +124,11 @@ void AudioOut::handle(const QString &json)
         emit logLine(QStringLiteral("[音频] 核心没给出文件，放不了"));
         return;
     }
-    if (!on)
-        return;
-    play(path, o.value(QStringLiteral("loop")).toBool());
-
-    cur = o.value(QStringLiteral("name")).toString();
+    const bool loop = o.value(QStringLiteral("loop")).toBool();
+    bgm = loop ? path : QString();
+    bgmPaused = false;
+    if (on)
+        play(path, loop);
 }
 
 void AudioOut::play(const QString &path, bool loop)
@@ -116,6 +138,7 @@ void AudioOut::play(const QString &path, bool loop)
 
     if (opened && curPath == path) {
         looping = loop;
+        paused = false;
         mci(QStringLiteral("seek %1 to start").arg(alias));
         if (!mci(QStringLiteral("play %1").arg(alias))) {
             timer->start();
@@ -124,7 +147,7 @@ void AudioOut::play(const QString &path, bool loop)
 
     }
 #endif
-    stop();
+    halt();
     looping = loop;
     curPath = path;
 #ifdef Q_OS_WIN
@@ -147,7 +170,7 @@ void AudioOut::play(const QString &path, bool loop)
     e = mci(QStringLiteral("play %1").arg(alias));
     if (e) {
         emit logLine(QStringLiteral("[音频] 放不了 %1：%2").arg(native, mciError(e)));
-        stop();
+        halt();
         return;
     }
 
@@ -172,7 +195,7 @@ void AudioOut::poll()
     QString mode;
     const QString alias = QString::fromWCharArray(ALIAS);
     if (mci(QStringLiteral("status %1 mode").arg(alias), &mode)) {
-        stop();
+        halt();
         return;
     }
     if (mode != QLatin1String("stopped"))
@@ -184,7 +207,29 @@ void AudioOut::poll()
     }
     mci(QStringLiteral("seek %1 to start").arg(alias));
     if (mci(QStringLiteral("play %1").arg(alias)))
-        stop();
+        halt();
+#endif
+}
+
+void AudioOut::pause()
+{
+#ifdef Q_OS_WIN
+    if (!opened || paused || !timer->isActive())
+        return;
+    paused = true;
+    timer->stop();
+    mci(QStringLiteral("stop %1").arg(QString::fromWCharArray(ALIAS)));
+#endif
+}
+
+void AudioOut::resume()
+{
+#ifdef Q_OS_WIN
+    if (!opened || !paused)
+        return;
+    paused = false;
+    if (!mci(QStringLiteral("play %1").arg(QString::fromWCharArray(ALIAS))))
+        timer->start();
 #endif
 }
 
@@ -193,7 +238,7 @@ void AudioOut::silence()
     if (timer)
         timer->stop();
     looping = false;
-    cur.clear();
+    paused = false;
 #ifdef Q_OS_WIN
     if (!opened)
         return;
@@ -205,10 +250,16 @@ void AudioOut::silence()
 
 void AudioOut::stop()
 {
+    bgm.clear();
+    halt();
+}
+
+void AudioOut::halt()
+{
     if (timer)
         timer->stop();
     looping = false;
-    cur.clear();
+    paused = false;
     curPath.clear();
 #ifdef Q_OS_WIN
     if (!opened)

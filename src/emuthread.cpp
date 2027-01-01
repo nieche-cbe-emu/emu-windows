@@ -3,15 +3,25 @@
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include "mainwindow.h"
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <mmsystem.h>
+#endif
 
 EmuThread::EmuThread(QObject *parent) : QThread(parent) {}
 
 EmuThread::~EmuThread()
 {
     requestQuit();
-    wait(3000);
+    if (!wait(3000)) {
+        terminate();
+        wait();
+    }
 }
 
 void EmuThread::requestStart(const QString &path)
@@ -33,12 +43,14 @@ void EmuThread::setKeys(unsigned mask)
 {
     QMutexLocker g(&m);
     keys = mask;
+    keyLatch |= mask;
 }
 void EmuThread::pushTouch(int x, int y, int state)
 {
     QMutexLocker g(&m);
 
-    touches.append({x, y, state});
+    if (state == 1 || touches.size() < 64)
+        touches.append({x, y, state});
 }
 void EmuThread::setFps(int v)
 {
@@ -66,9 +78,12 @@ void EmuThread::run()
     }
     emit logLine(QStringLiteral("核心已加载（ABI %1）").arg(core.abiVersion()));
 
+#ifdef Q_OS_WIN
+    timeBeginPeriod(1);
+#endif
     QElapsedTimer clock;
     clock.start();
-    qint64 nextAt = 0;
+    double nextAt = 0;
     int frames = 0;
     qint64 mark = clock.elapsed();
     QString title;
@@ -90,10 +105,10 @@ void EmuThread::run()
             wantStop = false;
             doQuit = quitting;
             curFps = fps;
-            curKeys = keys;
             if (doStop || !toStart.isEmpty()) {
                 ++session;
                 hasReply = false;
+                keyLatch = 0;
                 touches.clear();
             }
             id = session;
@@ -107,6 +122,7 @@ void EmuThread::run()
         }
         if (!toStart.isEmpty()) {
             MainWindow::trace(QStringLiteral("[emu] 准备打开 %1").arg(toStart));
+            emit audioEvent(QStringLiteral("{\"kind\":\"audio\",\"op\":\"reset\"}"));
             if (core.open(toStart)) {
                 title = QFileInfo(toStart).fileName();
                 const QSize s = core.size();
@@ -125,16 +141,20 @@ void EmuThread::run()
             continue;
         }
 
-        const qint64 now = clock.elapsed();
+        const double now = clock.nsecsElapsed() / 1e6;
         if (now < nextAt) {
-            msleep(qMin<qint64>(5, nextAt - now));
+            msleep(qBound(1, int(nextAt - now), 5));
             continue;
         }
-        nextAt = now + qMax(1, 1000 / curFps);
+        nextAt += 1000.0 / curFps;
+        if (now - nextAt > 2000.0 / curFps)
+            nextAt = now;
 
         {
             QMutexLocker g(&m);
             ts.swap(touches);
+            curKeys = keys | keyLatch;
+            keyLatch = 0;
             reply = hasReply;
             ok = replyOk;
             text = replyText;
@@ -153,7 +173,7 @@ void EmuThread::run()
 
         const QByteArray px = core.step();
         const QSize s = core.size();
-        if (!px.isEmpty() && s.width() > 0) {
+        if (s.width() > 0 && px.size() == qsizetype(s.width()) * s.height() * 2) {
 
             QImage img((const uchar *)px.constData(), s.width(), s.height(),
                        s.width() * 2, QImage::Format_RGB16);
@@ -168,7 +188,10 @@ void EmuThread::run()
             else if (e.startsWith(QStringLiteral("{\"kind\":\"input\"")))
                 emit inputRequested(id, e);
             else if (e.contains(QStringLiteral("\"kind\":\"log\"")))
-                emit logLine(e);
+                emit logLine(QJsonDocument::fromJson(e.toUtf8())
+                                 .object()
+                                 .value(QStringLiteral("text"))
+                                 .toString());
             else if (e.contains(QStringLiteral("\"kind\":\"audio\"")))
                 emit audioEvent(e);
         }
@@ -187,4 +210,7 @@ void EmuThread::run()
         }
     }
     core.close();
+#ifdef Q_OS_WIN
+    timeEndPeriod(1);
+#endif
 }

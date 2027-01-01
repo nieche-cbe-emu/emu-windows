@@ -10,6 +10,7 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <stdlib.h>
 
 static LONG WINAPI crashFilter(EXCEPTION_POINTERS *ep)
 {
@@ -74,12 +75,17 @@ int main(int argc, char **argv)
     if (qEnvironmentVariableIsEmpty("NIECHE_HOME")) {
         const QString root = QDir::homePath() + QStringLiteral("/.nieche-emu");
         QDir().mkpath(root);
-        qputenv("NIECHE_HOME", QDir::toNativeSeparators(root).toLocal8Bit());
+        const QString native = QDir::toNativeSeparators(root);
+#ifdef Q_OS_WIN
+        _wputenv_s(L"NIECHE_HOME", reinterpret_cast<const wchar_t *>(native.utf16()));
+#else
+        qputenv("NIECHE_HOME", native.toLocal8Bit());
+#endif
     }
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("NiecheEmu"));
     app.setWindowIcon(QIcon(QStringLiteral(":/app.ico")));
-    const QString start = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
+    const QString start = app.arguments().value(1);
     MainWindow w(start);
     w.show();
     return app.exec();

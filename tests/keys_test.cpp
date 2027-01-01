@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPushButton>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QVBoxLayout>
@@ -16,10 +18,36 @@ namespace {
 constexpr unsigned OK_MASK = (1u << 5) | (1u << 14);
 constexpr unsigned UP_MASK = (1u << 2) | (1u << 17);
 constexpr unsigned LSK_MASK = 1u << 12;
-constexpr unsigned K1_MASK = 1u << 19;
+constexpr unsigned K0_MASK = 1u << 0;
+constexpr unsigned K1_MASK = 1u << 1;
+constexpr unsigned K9_MASK = 1u << 9;
 constexpr unsigned END_MASK = 1u << 13;
-constexpr unsigned STAR_MASK = 1u << 23;
-constexpr unsigned POUND_MASK = 1u << 25;
+constexpr unsigned STAR_MASK = 1u << 11;
+constexpr unsigned POUND_MASK = 1u << 10;
+constexpr unsigned CALL_MASK = 1u << 31;
+
+class SavedKeys {
+public:
+    SavedKeys()
+    {
+        s.beginGroup(QStringLiteral("keys"));
+        for (const QString &k : s.childKeys())
+            old.insert(k, s.value(k));
+        s.remove(QString());
+    }
+    ~SavedKeys()
+    {
+        s.remove(QString());
+        for (auto it = old.cbegin(); it != old.cend(); ++it)
+            s.setValue(it.key(), it.value());
+    }
+
+private:
+    QSettings s{QStringLiteral("nieche"), QStringLiteral("emu")};
+    QVariantMap old;
+};
+
+int indexOf(const char *id) { return int(&phoneKey(id) - phoneKeys().constData()); }
 }
 
 class KeysTest : public QObject {
@@ -33,10 +61,13 @@ private slots:
     void rightSoftKeyHasNoBit();
     void modalDialogStillGetsTyping();
     void shortcutsWithModifiersPassThrough();
+    void remappedKeysAreSavedAndUsed();
+    void dialogRecordsNextKey();
 
 private:
 
     QTemporaryDir home;
+    SavedKeys saved;
 };
 
 void KeysTest::initTestCase()
@@ -63,7 +94,10 @@ void KeysTest::gameKeysReachEmulator_data()
     QTest::newRow("W") << int(Qt::Key_W) << UP_MASK;
     QTest::newRow("↑") << int(Qt::Key_Up) << UP_MASK;
     QTest::newRow("K") << int(Qt::Key_K) << LSK_MASK;
+    QTest::newRow("0") << int(Qt::Key_0) << K0_MASK;
     QTest::newRow("1") << int(Qt::Key_1) << K1_MASK;
+    QTest::newRow("9") << int(Qt::Key_9) << K9_MASK;
+    QTest::newRow("U") << int(Qt::Key_U) << CALL_MASK;
     QTest::newRow("Esc") << int(Qt::Key_Escape) << END_MASK;
     QTest::newRow("-") << int(Qt::Key_Minus) << STAR_MASK;
     QTest::newRow("=") << int(Qt::Key_Equal) << POUND_MASK;
@@ -177,6 +211,60 @@ void KeysTest::shortcutsWithModifiersPassThrough()
     QCOMPARE(w.keyboardMask(), UP_MASK);
     QTest::keyRelease(lib, Qt::Key_W, Qt::ShiftModifier);
     QCOMPARE(w.keyboardMask(), 0u);
+}
+
+void KeysTest::remappedKeysAreSavedAndUsed()
+{
+    KeyMap m;
+    m.bind(Qt::Key_T, indexOf("up"));
+    m.bind(Qt::Key_W, indexOf("lsk"));
+    m.clear(indexOf("k1"));
+    {
+        MainWindow w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto *lib = w.findChild<QListWidget *>();
+        QVERIFY(lib);
+        const QList<QPair<Qt::Key, unsigned>> want = {
+            {Qt::Key_T, UP_MASK}, {Qt::Key_Up, UP_MASK}, {Qt::Key_W, LSK_MASK},
+            {Qt::Key_K, LSK_MASK}, {Qt::Key_1, 0u}, {Qt::Key_9, K9_MASK},
+        };
+        for (const auto &[key, mask] : want) {
+            QTest::keyPress(lib, key);
+            QCOMPARE(w.keyboardMask(), mask);
+            QTest::keyRelease(lib, key);
+            QCOMPARE(w.keyboardMask(), 0u);
+        }
+    }
+    m.reset();
+    const KeyMap again;
+    QVERIFY(!again.find(Qt::Key_T));
+    QCOMPARE(again.find(Qt::Key_W), &phoneKey("up"));
+    QCOMPARE(again.find(Qt::Key_1), &phoneKey("k1"));
+}
+
+void KeysTest::dialogRecordsNextKey()
+{
+    KeyMap m;
+    KeyMapDialog d(m, nullptr);
+    d.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&d));
+    QList<QPushButton *> record;
+    for (QPushButton *b : d.findChildren<QPushButton *>())
+        if (b->text() == QStringLiteral("录制"))
+            record << b;
+    QCOMPARE(record.size(), phoneKeys().size());
+
+    record[0]->click();
+    QTest::keyClick(&d, Qt::Key_Space);
+    QCOMPARE(m.find(Qt::Key_Space), &phoneKeys()[0]);
+    QVERIFY(!m.keysOf(indexOf("ok")).contains(int(Qt::Key_Space)));
+
+    record[0]->click();
+    QTest::keyClick(&d, Qt::Key_Escape);
+    QVERIFY(d.isVisible());
+    QCOMPARE(m.find(Qt::Key_Escape), &phoneKey("end"));
+    m.reset();
 }
 
 QTEST_MAIN(KeysTest)

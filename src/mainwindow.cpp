@@ -40,43 +40,14 @@ void traceImpl(const QString &msg)
             r = QDir::homePath() + QStringLiteral("/.nieche-emu");
         QDir().mkpath(r);
         f.setFileName(r + QStringLiteral("/emu.log"));
-        f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
+            return;
     }
     if (f.isOpen()) {
         QTextStream ts(&f);
         ts << QDateTime::currentDateTime().toString(Qt::ISODateWithMs) << "  " << msg << "\n";
         ts.flush();
         f.flush();
-    }
-}
-
-unsigned keyToMask(int k)
-{
-    switch (k) {
-    case Qt::Key_W: case Qt::Key_Up:    return (1u << 2) | (1u << 17);
-    case Qt::Key_S: case Qt::Key_Down:  return (1u << 8) | (1u << 18);
-    case Qt::Key_A: case Qt::Key_Left:  return (1u << 4) | (1u << 15);
-    case Qt::Key_D: case Qt::Key_Right: return (1u << 6) | (1u << 16);
-
-    case Qt::Key_J: case Qt::Key_Space: case Qt::Key_Return: case Qt::Key_Enter:
-        return (1u << 5) | (1u << 14);
-    case Qt::Key_K: return 1u << 12;
-
-    case Qt::Key_Escape: return 1u << 13;
-    case Qt::Key_U: return 1u << 20;
-    case Qt::Key_1: return 1u << 19;
-    case Qt::Key_2: return 1u << 18;
-    case Qt::Key_3: return 1u << 20;
-    case Qt::Key_4: return 1u << 15;
-    case Qt::Key_5: return 1u << 14;
-    case Qt::Key_6: return 1u << 16;
-    case Qt::Key_7: return 1u << 21;
-    case Qt::Key_8: return 1u << 17;
-    case Qt::Key_9: return 1u << 22;
-    case Qt::Key_0: return 1u << 24;
-    case Qt::Key_Minus: return 1u << 23;
-    case Qt::Key_Equal: return 1u << 25;
-    default: return 0;
     }
 }
 
@@ -106,16 +77,20 @@ MainWindow::MainWindow(const QString &autoStart)
     connect(emu, &EmuThread::statusChanged, this,
             [this](const QString &t, int w, int h) {
                 status->setText(h > 0 ? QStringLiteral("%1  %2×%3").arg(t).arg(w).arg(h) : t);
+                if (h == 0)
+                    screen->setImage(QImage());
             });
     connect(emu, &EmuThread::fpsMeasured, this, [this](double f) {
         fpsReal->setText(QStringLiteral("实测 %1").arg(f, 0, 'f', 1));
     });
     connect(emu, &EmuThread::logLine, this,
-            [this](const QString &l) { log->appendPlainText(l); });
+            [this](const QString &l) { log->appendPlainText(l.trimmed()); });
     connect(emu, &EmuThread::inputRequested, this, &MainWindow::askInput);
     connect(emu, &EmuThread::moduleExited, this, [this] {
         status->setText(QStringLiteral("模块已退出"));
+        screen->setImage(QImage());
         audio->stop();
+        releaseKeys();
     });
     audio = new AudioOut(this);
     audio->setEnabled(soundOn->isChecked());
@@ -244,6 +219,17 @@ void MainWindow::buildUi()
     connect(stopBtn, &QPushButton::clicked, this, &MainWindow::stopModule);
     rightBox->addWidget(stopBtn);
 
+    auto *padRow = new QHBoxLayout;
+    padRow->addWidget(new QLabel(QStringLiteral("键盘")));
+    padRow->addStretch(1);
+    auto *mapBtn = new QPushButton(QStringLiteral("键位…"), central);
+    mapBtn->setFocusPolicy(Qt::NoFocus);
+    connect(mapBtn, &QPushButton::clicked, this, [this] {
+        releaseKeys();
+        KeyMapDialog(keymap, this).exec();
+    });
+    padRow->addWidget(mapBtn);
+    rightBox->addLayout(padRow);
     pad = new Keypad(central);
     connect(pad, &Keypad::pressed, this, [this](unsigned m) { padMask |= m; applyKeys(); });
     connect(pad, &Keypad::released, this, [this](unsigned m) { padMask &= ~m; applyKeys(); });
@@ -297,8 +283,7 @@ void MainWindow::stopModule()
     emu->requestStop();
 
     audio->stop();
-    kbMask = padMask = 0;
-    emu->setKeys(0);
+    releaseKeys();
 }
 
 void MainWindow::applyKeys() { emu->setKeys(kbMask | padMask); }
@@ -334,37 +319,48 @@ void MainWindow::askInput(int id, const QString &json)
         QStringLiteral("最多 %1 个字").arg(o.value(QStringLiteral("max")).toInt()),
         secret ? QLineEdit::Password : QLineEdit::Normal,
         o.value(QStringLiteral("text")).toString(), &ok);
+    releaseKeys();
+    emu->replyInput(id, ok, text);
+}
+
+void MainWindow::releaseKeys()
+{
+    held.clear();
     kbMask = padMask = 0;
     applyKeys();
-    emu->replyInput(id, ok, text);
 }
 
 bool MainWindow::eventFilter(QObject *obj, QEvent *ev)
 {
     const QEvent::Type t = ev->type();
+    if (t == QEvent::WindowDeactivate && obj == this)
+        releaseKeys();
     if (t != QEvent::KeyPress && t != QEvent::KeyRelease)
         return QMainWindow::eventFilter(obj, ev);
 
     if (QApplication::activeModalWidget())
         return QMainWindow::eventFilter(obj, ev);
     auto *ke = static_cast<QKeyEvent *>(ev);
-
-    if (ke->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier))
-        return QMainWindow::eventFilter(obj, ev);
-
-    if (ke->key() == Qt::Key_L) {
-        if (t == QEvent::KeyPress && !ke->isAutoRepeat())
-            emu->pushTouch(-1, -1, 11);
-        return true;
+    const quint32 code = ke->nativeScanCode() ? ke->nativeScanCode() : quint32(ke->key());
+    if (t == QEvent::KeyRelease) {
+        if (!held.contains(code))
+            return QMainWindow::eventFilter(obj, ev);
+        if (ke->isAutoRepeat())
+            return true;
+        held.remove(code);
+    } else {
+        const PhoneKey *k = keymap.find(ke->key());
+        if (!k || (ke->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)))
+            return QMainWindow::eventFilter(obj, ev);
+        if (ke->isAutoRepeat())
+            return true;
+        if (k->soft >= 0)
+            emu->pushTouch(-1, -1, 10 + k->soft);
+        held.insert(code, k->mask);
     }
-    const unsigned m = keyToMask(ke->key());
-
-    if (!m || ke->isAutoRepeat())
-        return QMainWindow::eventFilter(obj, ev);
-    if (t == QEvent::KeyPress)
+    kbMask = 0;
+    for (unsigned m : std::as_const(held))
         kbMask |= m;
-    else
-        kbMask &= ~m;
     applyKeys();
     return true;
 }

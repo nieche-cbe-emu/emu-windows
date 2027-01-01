@@ -17,26 +17,29 @@ public:
 
     void setVolume(int percent);
 
-    void silence();
-
     void stop();
 
     bool isEnabled() const { return on; }
-    QString playing() const { return cur; }
 
 signals:
     void logLine(const QString &line);
 
 private:
     void play(const QString &path, bool loop);
+    void silence();
+    void pause();
+    void resume();
     void poll();
+    void halt();
 
     bool on = true;
     int vol = 70;
     bool looping = false;
     bool opened = false;
-    QString cur;
+    bool paused = false;
     QString curPath;
+    QString bgm;
+    bool bgmPaused = false;
 
     QSet<QString> logged;
     QTimer *timer = nullptr;

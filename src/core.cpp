@@ -74,7 +74,7 @@ bool Core::load()
     p_input = (fn_input)R("nieche_input_reply");
     p_name = (fn_name)R("nieche_name");
     p_events = (fn_events)R("nieche_take_events");
-    if (!p_abi || !p_open || !p_step) {
+    if (!p_abi || !p_open || !p_close || !p_boot || !p_size || !p_step || !p_keys || !p_touch) {
         err = QStringLiteral("nieche.dll 里缺少必要的符号");
         return false;
     }
@@ -136,8 +136,11 @@ QByteArray Core::step()
     if (buf.size() < need)
         buf.resize(need);
     const size_t n = p_step(sess, (uint8_t *)buf.data(), size_t(buf.size()));
-
-    return QByteArray::fromRawData(buf.constData(), qMin(int(n), buf.size()));
+    if (n > size_t(buf.size())) {
+        buf.resize(int(n));
+        return {};
+    }
+    return QByteArray::fromRawData(buf.constData(), int(n));
 }
 
 void Core::setKeys(uint32_t m)

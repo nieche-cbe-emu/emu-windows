@@ -42,6 +42,7 @@ private:
     bool wantStop = false;
     bool quitting = false;
     unsigned keys = 0;
+    unsigned keyLatch = 0;
     QVector<std::array<int, 3>> touches;
     int fps = 30;
     int session = 0;

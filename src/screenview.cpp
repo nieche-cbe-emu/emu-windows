@@ -12,9 +12,10 @@ ScreenView::ScreenView(QWidget *parent) : QWidget(parent)
 
 void ScreenView::setImage(const QImage &frame)
 {
-    if (frame.isNull())
-        return;
+    const bool resized = img.size() != frame.size();
     img = frame;
+    if (resized)
+        updateGeometry();
     update();
 }
 
@@ -56,19 +57,19 @@ void ScreenView::paintEvent(QPaintEvent *)
     if (img.isNull())
         return;
     p.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
-    const QRect t = target();
-    if (rotate) {
-        p.translate(t.center());
-        p.rotate(rotate);
-        p.translate(-t.center());
-    }
-    p.drawImage(t, img);
+    const QRectF t = target();
+    QSizeF s = t.size();
+    if (rotate == 90 || rotate == 270)
+        s.transpose();
+    p.translate(t.center());
+    p.rotate(rotate);
+    p.drawImage(QRectF(QPointF(-s.width() / 2, -s.height() / 2), s), img);
 }
 
 void ScreenView::emitTouch(const QPoint &pt, int state)
 {
     const QRect t = target();
-    if (img.isNull() || !t.contains(pt))
+    if (img.isNull() || t.isEmpty())
         return;
 
     double fx = double(pt.x() - t.left()) / t.width();
@@ -79,13 +80,26 @@ void ScreenView::emitTouch(const QPoint &pt, int state)
     case 270: { double a = fx; fx = 1.0 - fy; fy = a; break; }
     default: break;
     }
-    emit touched(int(fx * img.width()), int(fy * img.height()), state);
+    emit touched(qBound(0, int(fx * img.width()), img.width() - 1),
+                 qBound(0, int(fy * img.height()), img.height() - 1), state);
 }
 
-void ScreenView::mousePressEvent(QMouseEvent *e) { emitTouch(e->pos(), 0); }
-void ScreenView::mouseReleaseEvent(QMouseEvent *e) { emitTouch(e->pos(), 1); }
+void ScreenView::mousePressEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || !target().contains(e->pos()))
+        return;
+    pressed = true;
+    emitTouch(e->pos(), 0);
+}
+void ScreenView::mouseReleaseEvent(QMouseEvent *e)
+{
+    if (e->button() != Qt::LeftButton || !pressed)
+        return;
+    pressed = false;
+    emitTouch(e->pos(), 1);
+}
 void ScreenView::mouseMoveEvent(QMouseEvent *e)
 {
-    if (e->buttons() & Qt::LeftButton)
+    if (pressed)
         emitTouch(e->pos(), 2);
 }

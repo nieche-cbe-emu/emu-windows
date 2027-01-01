@@ -8,7 +8,8 @@ CoolBar `.cbe` 模拟器的 Windows 外壳。C++ / Qt 6，界面与
 ## 特性
 
 - 三栏布局：游戏库 / 画面 / 控制区（缩放、旋转、放大、声音、帧率、虚拟键盘、模块日志）
-- 键盘与虚拟键盘输入，两者都支持按住；鼠标点击映射为触摸，画面旋转后坐标同步换算
+- 键盘与虚拟键盘输入，两者都支持按住；键位可自定义，一个手机键可以绑多个键盘键
+- 鼠标点击映射为触摸，画面旋转后坐标同步换算
 - 帧率任意设定（1–240），并显示实测帧率
 - 音频经系统 MCI 播放，MIDI 走 Windows 自带的 GS 合成器（音量滑块只作用于采样）
 - 不含 Python，不需要安装运行时
@@ -31,7 +32,7 @@ cmake --build build --config Release
 windeployqt --release build\Release\NiecheEmu.exe
 ```
 
-`NIECHE_DIR` 用于定位 `emuffi/nieche.h`，默认取同级的 `../rust`。
+`NIECHE_DIR` 用于定位 `emuffi/nieche.h`，默认取同级的 `../emu-core-rs`。
 构建好的 `nieche.dll` 需要手动放到 exe 同级目录。
 
 仓库内的 GitHub Actions 工作流 `build-qt.yml` 会完成上述全部步骤并上传发布包。
@@ -42,6 +43,7 @@ windeployqt --release build\Release\NiecheEmu.exe
 |---|---|---|---|
 | `NIECHE_HOME` | 环境变量（路径） | `%USERPROFILE%\.nieche-emu` | 数据根：游戏库与存档 |
 | 帧率 | 整数 | `30` | 1–240，控制区按钮设定，保存在注册表 |
+| 键位 | 键盘键 | 见「键位…」 | 控制区「键位…」里录制、清空、恢复默认，保存在注册表 |
 | 缩放 | 整数 / 适应窗口 | `2×` | 整数倍或按窗口等比放大 |
 | 旋转 | 0 / 90 / 180 / 270 | `0°` | 触摸坐标随之换算 |
 

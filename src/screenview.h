@@ -32,4 +32,5 @@ private:
     int scale = 2;
     int rotate = 0;
     bool smooth = false;
+    bool pressed = false;
 };

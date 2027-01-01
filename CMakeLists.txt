@@ -29,6 +29,8 @@ qt_add_executable(NiecheEmu WIN32
     src/emuthread.h
     src/screenview.cpp
     src/screenview.h
+    src/keymap.cpp
+    src/keymap.h
     src/keypad.cpp
     src/keypad.h
     src/audioout.cpp
@@ -73,6 +75,8 @@ if (NIECHE_TESTS)
         src/emuthread.h
         src/screenview.cpp
         src/screenview.h
+        src/keymap.cpp
+        src/keymap.h
         src/keypad.cpp
         src/keypad.h
         src/audioout.cpp

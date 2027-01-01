@@ -1,9 +1,11 @@
 
 #pragma once
+#include <QHash>
 #include <QMainWindow>
 
 #include "audioout.h"
 #include "emuthread.h"
+#include "keymap.h"
 
 class QCheckBox;
 class QComboBox;
@@ -40,6 +42,7 @@ private:
     void stopModule();
     void askFps();
     void applyKeys();
+    void releaseKeys();
     void askInput(int id, const QString &json);
 
     EmuThread *emu = nullptr;
@@ -59,10 +62,9 @@ private:
     QSlider *volume = nullptr;
     QPlainTextEdit *log = nullptr;
 
+    KeyMap keymap;
+    QHash<quint32, unsigned> held;
     unsigned kbMask = 0;
     unsigned padMask = 0;
     int fpsTarget = 30;
-    int frames = 0;
-    qint64 mark = 0;
-    QString title;
 };
