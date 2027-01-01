@@ -19,6 +19,8 @@ public:
 
     void stop();
 
+    void setHeld(bool on);
+
     bool isEnabled() const { return on; }
 
 signals:
@@ -40,6 +42,7 @@ private:
     QString curPath;
     QString bgm;
     bool bgmPaused = false;
+    bool held = false;
 
     QSet<QString> logged;
     QTimer *timer = nullptr;

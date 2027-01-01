@@ -44,6 +44,7 @@ private:
     void applyKeys();
     void releaseKeys();
     void askInput(int id, const QString &json);
+    void openCheat();
 
     EmuThread *emu = nullptr;
     AudioOut *audio = nullptr;
@@ -54,6 +55,7 @@ private:
     QLabel *status = nullptr;
     QLabel *fpsReal = nullptr;
     QPushButton *fpsBtn = nullptr;
+    QPushButton *cheatBtn = nullptr;
     QCheckBox *fitWindow = nullptr;
     QSpinBox *scaleBox = nullptr;
     QComboBox *rotateBox = nullptr;

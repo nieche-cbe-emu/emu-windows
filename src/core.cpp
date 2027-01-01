@@ -19,6 +19,7 @@ typedef void (*fn_soft)(void *, int32_t);
 typedef int32_t (*fn_input)(void *, const char *);
 typedef size_t (*fn_name)(void *, uint8_t *, size_t);
 typedef size_t (*fn_events)(void *, uint8_t *, size_t);
+typedef size_t (*fn_cheat)(void *, const char *, uint8_t *, size_t);
 }
 
 namespace {
@@ -36,6 +37,7 @@ fn_soft p_soft = nullptr;
 fn_input p_input = nullptr;
 fn_name p_name = nullptr;
 fn_events p_events = nullptr;
+fn_cheat p_cheat = nullptr;
 QLibrary qlib;
 }
 
@@ -74,6 +76,7 @@ bool Core::load()
     p_input = (fn_input)R("nieche_input_reply");
     p_name = (fn_name)R("nieche_name");
     p_events = (fn_events)R("nieche_take_events");
+    p_cheat = (fn_cheat)R("nieche_cheat_cmd");
     if (!p_abi || !p_open || !p_close || !p_boot || !p_size || !p_step || !p_keys || !p_touch) {
         err = QStringLiteral("nieche.dll 里缺少必要的符号");
         return false;
@@ -195,4 +198,14 @@ QStringList Core::takeEvents()
     QByteArray b((int)n, 0);
     p_events(sess, (uint8_t *)b.data(), b.size());
     return QString::fromUtf8(b).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+}
+
+QString Core::cheat(const QString &command)
+{
+    if (!sess || !p_cheat)
+        return {};
+    const size_t n = p_cheat(sess, command.toUtf8().constData(), nullptr, 0);
+    QByteArray b((int)n, 0);
+    p_cheat(sess, nullptr, (uint8_t *)b.data(), b.size());
+    return QString::fromUtf8(b);
 }

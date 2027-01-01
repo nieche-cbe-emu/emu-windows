@@ -68,6 +68,18 @@ void EmuThread::replyInput(int id, bool ok, const QString &text)
     replyText = text;
 }
 
+void EmuThread::setPaused(bool on)
+{
+    QMutexLocker g(&m);
+    paused = on;
+}
+
+void EmuThread::cheat(const QString &command)
+{
+    QMutexLocker g(&m);
+    cheats.append(command);
+}
+
 void EmuThread::run()
 {
     core.setTracer(&MainWindow::trace);
@@ -97,6 +109,8 @@ void EmuThread::run()
         bool reply = false, ok = false;
         QString text;
         int id;
+        bool hold;
+        QStringList commands;
         {
             QMutexLocker g(&m);
             toStart = pendingPath;
@@ -110,8 +124,12 @@ void EmuThread::run()
                 hasReply = false;
                 keyLatch = 0;
                 touches.clear();
+                cheats.clear();
+                paused = false;
             }
             id = session;
+            hold = paused;
+            commands.swap(cheats);
         }
         if (doQuit)
             break;
@@ -138,6 +156,15 @@ void EmuThread::run()
 
         if (!core.booted()) {
             msleep(20);
+            continue;
+        }
+        for (const QString &c : std::as_const(commands))
+            emit cheatReady(core.cheat(c));
+        if (hold) {
+            msleep(5);
+            nextAt = clock.elapsed();
+            mark = clock.elapsed();
+            frames = 0;
             continue;
         }
 

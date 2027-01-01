@@ -77,6 +77,17 @@ void AudioOut::setEnabled(bool v)
         play(bgm, true);
 }
 
+void AudioOut::setHeld(bool v)
+{
+    if (held == v)
+        return;
+    held = v;
+    if (held)
+        pause();
+    else if (on && !bgmPaused)
+        resume();
+}
+
 void AudioOut::setVolume(int percent)
 {
     vol = qBound(0, percent, 100);
@@ -110,6 +121,8 @@ void AudioOut::handle(const QString &json)
     }
     if (op == QLatin1String("resume")) {
         bgmPaused = false;
+        if (held)
+            return;
         if (on && curPath.isEmpty() && !bgm.isEmpty())
             play(bgm, true);
         else
@@ -127,8 +140,11 @@ void AudioOut::handle(const QString &json)
     const bool loop = o.value(QStringLiteral("loop")).toBool();
     bgm = loop ? path : QString();
     bgmPaused = false;
-    if (on)
-        play(path, loop);
+    if (!on)
+        return;
+    play(path, loop);
+    if (held)
+        pause();
 }
 
 void AudioOut::play(const QString &path, bool loop)

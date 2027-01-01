@@ -31,6 +31,7 @@ public:
     QSize size() const;
     QString name() const;
     QStringList takeEvents();
+    QString cheat(const QString &command);
 
 private:
     void *lib = nullptr;

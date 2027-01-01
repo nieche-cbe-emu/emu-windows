@@ -21,6 +21,8 @@ public:
     void pushTouch(int x, int y, int state);
     void setFps(int fps);
     void replyInput(int id, bool ok, const QString &text);
+    void setPaused(bool on);
+    void cheat(const QString &command);
 
 signals:
     void frameReady(const QImage &img);
@@ -31,6 +33,7 @@ signals:
     void fpsMeasured(double fps);
     void logLine(const QString &line);
     void moduleExited();
+    void cheatReady(const QString &json);
 
 protected:
     void run() override;
@@ -49,4 +52,6 @@ private:
     bool hasReply = false;
     bool replyOk = false;
     QString replyText;
+    bool paused = false;
+    QStringList cheats;
 };

@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 
+#include "cheat.h"
 #include "keypad.h"
 #include "screenview.h"
 
@@ -79,6 +80,10 @@ MainWindow::MainWindow(const QString &autoStart)
                 status->setText(h > 0 ? QStringLiteral("%1  %2×%3").arg(t).arg(w).arg(h) : t);
                 if (h == 0)
                     screen->setImage(QImage());
+                cheatBtn->setEnabled(h > 0);
+                if (h > 0)
+                    for (const QString &c : rememberedCheats())
+                        emu->cheat(c);
             });
     connect(emu, &EmuThread::fpsMeasured, this, [this](double f) {
         fpsReal->setText(QStringLiteral("实测 %1").arg(f, 0, 'f', 1));
@@ -88,6 +93,7 @@ MainWindow::MainWindow(const QString &autoStart)
     connect(emu, &EmuThread::inputRequested, this, &MainWindow::askInput);
     connect(emu, &EmuThread::moduleExited, this, [this] {
         status->setText(QStringLiteral("模块已退出"));
+        cheatBtn->setEnabled(false);
         screen->setImage(QImage());
         audio->stop();
         releaseKeys();
@@ -217,7 +223,14 @@ void MainWindow::buildUi()
     auto *stopBtn = new QPushButton(QStringLiteral("停止"), central);
     stopBtn->setFocusPolicy(Qt::NoFocus);
     connect(stopBtn, &QPushButton::clicked, this, &MainWindow::stopModule);
-    rightBox->addWidget(stopBtn);
+    cheatBtn = new QPushButton(QStringLiteral("修改器…"), central);
+    cheatBtn->setFocusPolicy(Qt::NoFocus);
+    cheatBtn->setEnabled(false);
+    connect(cheatBtn, &QPushButton::clicked, this, &MainWindow::openCheat);
+    auto *runRow = new QHBoxLayout;
+    runRow->addWidget(stopBtn);
+    runRow->addWidget(cheatBtn);
+    rightBox->addLayout(runRow);
 
     auto *padRow = new QHBoxLayout;
     padRow->addWidget(new QLabel(QStringLiteral("键盘")));
@@ -321,6 +334,16 @@ void MainWindow::askInput(int id, const QString &json)
         o.value(QStringLiteral("text")).toString(), &ok);
     releaseKeys();
     emu->replyInput(id, ok, text);
+}
+
+void MainWindow::openCheat()
+{
+    releaseKeys();
+    emu->setPaused(true);
+    audio->setHeld(true);
+    CheatDialog(emu, this).exec();
+    audio->setHeld(false);
+    emu->setPaused(false);
 }
 
 void MainWindow::releaseKeys()

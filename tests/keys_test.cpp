@@ -1,5 +1,6 @@
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QDialog>
 #include <QDir>
 #include <QFile>
@@ -12,6 +13,7 @@
 #include <QVBoxLayout>
 #include <QtTest>
 
+#include "cheat.h"
 #include "mainwindow.h"
 
 namespace {
@@ -63,6 +65,7 @@ private slots:
     void shortcutsWithModifiersPassThrough();
     void remappedKeysAreSavedAndUsed();
     void dialogRecordsNextKey();
+    void cheatDialogFollowsState();
 
 private:
 
@@ -265,6 +268,49 @@ void KeysTest::dialogRecordsNextKey()
     QVERIFY(d.isVisible());
     QCOMPARE(m.find(Qt::Key_Escape), &phoneKey("end"));
     m.reset();
+}
+
+void KeysTest::cheatDialogFollowsState()
+{
+    EmuThread emu;
+    CheatDialog d(&emu, nullptr);
+    d.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&d));
+    const auto button = [&](const char *text) -> QAbstractButton * {
+        for (QAbstractButton *b : d.findChildren<QAbstractButton *>())
+            if (b->isVisible() && b->text() == QString::fromUtf8(text))
+                return b;
+        return nullptr;
+    };
+    const auto lists = d.findChildren<QListWidget *>();
+    const auto boxes = d.findChildren<QLineEdit *>();
+    QCOMPARE(int(lists.size()), 2);
+    QCOMPARE(int(boxes.size()), 2);
+    QVERIFY(button("搜索"));
+
+    emit emu.cheatReady(QString::fromUtf8(
+        R"({"width":2,"count":1,"info":"i","hits":[[1073741824,4294967289]],"locks":[[16,2,-7]],"mods":[)"
+        R"({"id":"a","label":"甲","title":"t","ask":"q","unit":"级","kind":"pick","rows":[{"name":"n","value":3,"note":"m"}]},)"
+        R"({"id":"b","label":"乙","title":"","ask":"","unit":"","kind":"switch","on":true}]})"));
+    QCoreApplication::processEvents();
+    QVERIFY(!button("搜索") && button("筛选"));
+    QCOMPARE(lists[0]->item(0)->text(), QStringLiteral("0x40000000    当前值 4294967289"));
+    QCOMPARE(lists[1]->item(0)->text(), QStringLiteral("0x00000010    锁定为 -7（2 字节）"));
+    QVERIFY(button("甲") && button("乙"));
+    QVERIFY(button("乙")->isChecked());
+
+    emit lists[0]->itemClicked(lists[0]->item(0));
+    QVERIFY(button("改一次") && button("锁定"));
+    boxes[1]->setText(QStringLiteral("x"));
+    QVERIFY(!button("锁定")->isEnabled());
+
+    button("甲")->click();
+    QVERIFY(!button("改一次"));
+    QCOMPARE(lists[0]->item(0)->text(), QStringLiteral("n    3 级    m"));
+    emit lists[0]->itemClicked(lists[0]->item(0));
+    QCOMPARE(boxes[1]->text(), QStringLiteral("3"));
+    button("确定")->click();
+    QVERIFY(!button("确定") && !button("甲")->isChecked());
 }
 
 QTEST_MAIN(KeysTest)

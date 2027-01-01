@@ -35,6 +35,8 @@ qt_add_executable(NiecheEmu WIN32
     src/keypad.h
     src/audioout.cpp
     src/audioout.h
+    src/cheat.cpp
+    src/cheat.h
 )
 target_include_directories(NiecheEmu PRIVATE "${NIECHE_DIR}/emuffi")
 target_link_libraries(NiecheEmu PRIVATE Qt6::Widgets)
@@ -81,6 +83,8 @@ if (NIECHE_TESTS)
         src/keypad.h
         src/audioout.cpp
         src/audioout.h
+        src/cheat.cpp
+        src/cheat.h
     )
     set_target_properties(keys_test PROPERTIES WIN32_EXECUTABLE FALSE)
     target_include_directories(keys_test PRIVATE src "${NIECHE_DIR}/emuffi")
